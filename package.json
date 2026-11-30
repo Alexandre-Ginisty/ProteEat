@@ -1,0 +1,26 @@
+{
+  "name": "proteeat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ProteEat, analyse nutritionnelle d'un plat par photo",
+  "scripts": {
+    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor '#EFE9E1' --splashBackgroundColor '#EFE9E1'"
+  },
+  "dependencies": {
+    "@capacitor-mlkit/barcode-scanning": "^8.2.2",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/camera": "^8.2.7",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0"
+  }
+}
