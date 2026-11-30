@@ -2,10 +2,11 @@
 import { S, r0 } from './core.js';
 import { ciqual, search, merge } from './nutrition.js';
 
-// Quota gratuit relevé dans AI Studio (Google ne le publie pas) : ~20/jour par modèle Flash, ~500 en Flash-Lite.
+// Quota gratuit relevé dans AI Studio (Google ne le publie pas) : ~500/jour en Flash-Lite, ~20 en Flash.
+// Flash-Lite d'abord : testé sur une assiette réelle en 3 s contre 12 s pour Flash, précision proche (bioRxiv 2026, Nutrition5k).
 export const MODELS = [
-  ['gemini-3.8-flash', 20], ['gemini-flash-latest', 20], ['gemini-3.5-flash', 20],
-  ['gemini-3.5-flash-lite', 500], ['gemini-flash-lite-latest', 500], ['gemini-2.5-flash', 20],
+  ['gemini-3.5-flash-lite', 500], ['gemini-flash-lite-latest', 500], ['gemini-3.1-flash-lite', 500],
+  ['gemini-3.8-flash', 20], ['gemini-3-flash-preview', 20], ['gemini-3.5-flash', 20],
 ];
 // Le quota repart à minuit, heure du Pacifique.
 const qDay = () => new Date().toLocaleDateString('sv', { timeZone: 'America/Los_Angeles' });
@@ -15,39 +16,54 @@ export function quotaInfo() {
   const q = quota();
   const rows = MODELS.map(([m, lim]) => ({ m, lim, used: q.used[m] || 0, out: !!q.out[m] }));
   const left = rows.reduce((a, r) => a + (r.out ? 0 : Math.max(0, r.lim - r.used)), 0);
-  const flashLeft = rows.filter(r => r.lim <= 20).reduce((a, r) => a + (r.out ? 0 : Math.max(0, r.lim - r.used)), 0);
-  return { rows, left, flashLeft, used: rows.reduce((a, r) => a + r.used, 0) };
+  return { rows, left, used: rows.reduce((a, r) => a + r.used, 0) };
 }
 
-const wait = ms => new Promise(r => setTimeout(r, ms));
-// order : 'vision' commence par les modèles Flash (plus précis), 'text' par Flash-Lite (quota large).
-async function call(parts, { schema, order = 'vision', temp = 0.2, onStep } = {}) {
-  if (!S.key) throw new Error('Ajoute ta clé Gemini dans Profil, Réglages.');
-  const list = order === 'text' ? [...MODELS].sort((a, b) => b[1] - a[1]) : MODELS;
+const API = 'https://generativelanguage.googleapis.com/v1beta/models';
+const TIMEOUT = 30000; // un modèle saturé peut mettre plus d'une minute à répondre « occupé »
+const busy = {};       // modèles saturés, évités 10 minutes
+const withTimeout = p => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), TIMEOUT))]);
+
+// Vérifie la clé sans consommer de quota (liste des modèles).
+export async function checkKey(key) {
+  let r;
+  try { r = await withTimeout(fetch(`${API}?pageSize=1`, { headers: { 'x-goog-api-key': key } })); }
+  catch { throw new Error('Pas de connexion à Internet.'); }
+  if (!r.ok) throw new Error('Clé refusée par Google. Recopie-la depuis aistudio.google.com/apikey.');
+}
+
+async function call(parts, { schema, temp = 0.2, onStep } = {}) {
+  if (!S.key) throw new Error('Ajoute ta clé Gemini dans Profil.');
   const body = { contents: [{ parts }], generationConfig: { temperature: temp, ...(schema && { responseMimeType: 'application/json', responseSchema: schema }) } };
+  const t0 = Date.now();
   let last = '';
-  for (const [model] of list) {
-    if (quota().out[model]) continue;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      onStep?.(`Modèle ${model}${attempt ? ', nouvel essai' : ''}…`);
-      let r, j;
-      try {
-        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.key }, body: JSON.stringify(body) });
-        j = await r.json().catch(() => ({}));
-      } catch { throw new Error('Pas de connexion à Internet.'); }
-      if (r.ok) {
-        const q = quota(); q.used[model] = (q.used[model] || 0) + 1; setQuota(q);
-        const text = j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || '';
-        if (!schema) return { model, text };
-        try { return { model, text, data: JSON.parse(text || '{}') }; }
-        catch { last = 'réponse incomplète'; break; } // réponse coupée : modèle suivant
-      }
-      last = j.error?.message || `erreur ${r.status}`;
-      if (r.status === 429) { const q = quota(); q.out[model] = 1; setQuota(q); break; } // quota du jour épuisé
-      if (r.status === 400 || r.status === 403) throw new Error(r.status === 403 || /API key/i.test(last) ? 'Clé Gemini refusée. Vérifie-la dans Profil, Réglages.' : last);
-      if (r.status === 503 || r.status === 500) { await wait(1200); continue; } // serveur saturé : un nouvel essai puis modèle suivant
-      break; // 404 : modèle absent, on passe au suivant
+  for (const [model] of MODELS) {
+    if (quota().out[model] || busy[model] > Date.now()) continue;
+    const name = model.replace('gemini-', '').replace(/-/g, ' ');
+    const tick = setInterval(() => onStep?.(`${name} · ${Math.round((Date.now() - t0) / 1000)} s (30 s max par modèle)`), 1000);
+    onStep?.(`${name} · ${Math.round((Date.now() - t0) / 1000)} s`);
+    let r, j;
+    try {
+      r = await withTimeout(fetch(`${API}/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.key }, body: JSON.stringify(body) }));
+      j = await r.json().catch(() => ({}));
+    } catch (e) {
+      clearInterval(tick);
+      if (e.message !== 'timeout') throw new Error('Pas de connexion à Internet.');
+      busy[model] = Date.now() + 6e5; last = `${model} trop lent`; continue;
     }
+    clearInterval(tick);
+    if (r.ok) {
+      const q = quota(); q.used[model] = (q.used[model] || 0) + 1; setQuota(q);
+      const text = j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('') || '';
+      if (!schema) return { model, text };
+      try { return { model, text, data: JSON.parse(text || '{}') }; }
+      catch { last = 'réponse incomplète'; continue; } // réponse coupée : modèle suivant
+    }
+    last = j.error?.message || `erreur ${r.status}`;
+    if (r.status === 429) { const q = quota(); q.out[model] = 1; setQuota(q); continue; } // quota du jour épuisé
+    if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error(r.status !== 400 || /API key/i.test(last) ? 'Clé Gemini refusée. Vérifie-la dans Profil.' : last);
+    if (r.status >= 500) busy[model] = Date.now() + 6e5; // saturé : modèle suivant tout de suite
+    // 404 : modèle absent, on passe au suivant
   }
   throw new Error('Tous les modèles sont saturés ou à court de quota. Réessaie dans quelques minutes. ' + last);
 }
@@ -103,7 +119,7 @@ export async function analyzePhoto(dataUrl, { onStep, previous, correction } = {
 
 // Saisie par texte (« 200 g de poulet et un bol de riz ») : même chaîne, sans photo, quota Flash-Lite.
 export async function analyzeText(text, onStep) {
-  const res = await call([{ text: `${PROMPT.split('Méthode')[0]}L'utilisateur décrit son repas en texte. Déduis chaque aliment et son poids (portions standard françaises si non précisé : bol de riz cuit 150 g, assiette de pâtes cuites 200 g, œuf 50 g, yaourt 125 g, tranche de pain 30 g, cuillère à soupe d'huile 10 g). Applique les points 3, 4, 6 et 7 de la méthode : grammes de la partie mangée, matière grasse cachée, requête Ciqual, valeurs pour 100 g.\nRepas : ${text}` }], { schema: SCHEMA, order: 'text', onStep });
+  const res = await call([{ text: `${PROMPT.split('Méthode')[0]}L'utilisateur décrit son repas en texte. Déduis chaque aliment et son poids (portions standard françaises si non précisé : bol de riz cuit 150 g, assiette de pâtes cuites 200 g, œuf 50 g, yaourt 125 g, tranche de pain 30 g, cuillère à soupe d'huile 10 g). Applique les points 3, 4, 6 et 7 de la méthode : grammes de la partie mangée, matière grasse cachée, requête Ciqual, valeurs pour 100 g.\nRepas : ${text}` }], { schema: SCHEMA, onStep });
   return { model: res.model, dish: res.data.dish || 'Repas', items: await toItems(res.data.items || []) };
 }
 
@@ -116,7 +132,7 @@ export async function eveningReview({ tot, goals, meals, water, waterGoal }) {
 Dis ce qui va, ce qui manque (chiffres à l'appui), et donne une action concrète pour demain (un aliment, une quantité, un moment).
 Objectifs : ${fmt(goals)}, eau ${waterGoal} L.
 Réalisé : ${fmt(tot)}, eau ${water} L.
-Repas :\n${list || '(aucun repas noté)'}` }], { order: 'text', temp: 0.6 });
+Repas :\n${list || '(aucun repas noté)'}` }], { temp: 0.6 });
   return res.text.trim();
 }
 
@@ -128,7 +144,7 @@ const IDEAS = { type: 'ARRAY', items: { type: 'OBJECT', properties: {
 export async function mealIdeas({ left, pantry, moment }) {
   const res = await call([{ text: `Propose 3 idées de ${moment} simples et bonnes pour atteindre ces apports restants : ${fmt(left)}. Priorité aux protéines.
 ${pantry ? `Utilise surtout ce que l'utilisateur a chez lui : ${pantry}.` : 'Ingrédients courants en France.'}
-Pour chaque idée : un titre court, la préparation en 1 ou 2 phrases, le temps en minutes, et les ingrédients en grammes (partie mangée, cuite si cuite) avec une requête Ciqual (nom générique + état).` }], { schema: IDEAS, order: 'text', temp: 0.7 });
+Pour chaque idée : un titre court, la préparation en 1 ou 2 phrases, le temps en minutes, et les ingrédients en grammes (partie mangée, cuite si cuite) avec une requête Ciqual (nom générique + état).` }], { schema: IDEAS, temp: 0.7 });
   const list = await ciqual();
   return res.data.map(idea => {
     const items = idea.items.map(i => { const b = search(list, i.ciqual || i.name, 1)[0]; return { name: i.name, g: r0(i.grams), code: b?.code, src: b?.name, per100: merge(b?.per100) }; });

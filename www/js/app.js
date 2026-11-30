@@ -1,6 +1,6 @@
 import { S, db, save, saveSettings, day, r0, r1, esc, $, sum, itemTot, dayTot, mealsOn, waterOn, MEAL_TYPES, mealType, haptic, sheet, toast, ICONS } from './core.js';
 import { ciqual, search, merge, computeGoals, mealScore, PAL, GOALS, SOURCES } from './nutrition.js';
-import { analyzePhoto, analyzeText, eveningReview, mealIdeas, quotaInfo, MODELS } from './ai.js';
+import { analyzePhoto, analyzeText, eveningReview, mealIdeas, quotaInfo, checkKey, MODELS } from './ai.js';
 import { renderStats } from './stats.js';
 import { renderScan } from './scan.js';
 
@@ -83,18 +83,20 @@ function renderJournal(el) {
     <button class="btn ghost" data-text>Écrire un repas</button>
     <button class="btn ghost" data-ideas>Idées de repas</button>
   </div>
+  <button class="btn ghost sm" style="margin-top:10px;width:100%" data-manual>Saisir à la main</button>
   <button class="btn ${hour >= 18 ? '' : 'ghost'}" style="margin-top:12px" data-review>${ICONS.spark.replace('<svg', '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"')}Bilan de la journée</button>
-  <p class="small center" style="margin-top:16px">${q.used} requête${q.used > 1 ? 's' : ''} Gemini aujourd'hui · environ ${q.flashLeft} analyses précises et ${q.left - q.flashLeft} rapides restantes</p>`;
+  <p class="small center" style="margin-top:16px">${q.used} requête${q.used > 1 ? 's' : ''} Gemini aujourd'hui · environ ${q.left} restantes</p>`;
   animate(el);
 
   el.onclick = e => {
-    const b = e.target.closest('[data-meal],[data-glass],[data-undo],[data-text],[data-ideas],[data-review]'); if (!b) return;
+    const b = e.target.closest('[data-meal],[data-glass],[data-undo],[data-text],[data-ideas],[data-review],[data-manual]'); if (!b) return;
     if (b.dataset.meal) { haptic.tap(); openMeal(db.meals.find(m => m.ts === +b.dataset.meal)); }
     else if (b.dataset.glass) addWater(S.glasses[b.dataset.glass]);
     else if ('undo' in b.dataset) { (db.water[d] || []).pop(); save('water'); haptic.light(); refresh(); }
     else if ('text' in b.dataset) textMeal();
     else if ('ideas' in b.dataset) ideas();
     else if ('review' in b.dataset) review();
+    else if ('manual' in b.dataset) { const ts = Date.now(); openMeal({ ts, day: day(), type: mealType(ts), name: '', items: [], isNew: true }); }
   };
 }
 
@@ -137,7 +139,7 @@ async function openMeal(meal, full) {
   const img = full || m.photo || m.thumb;
   const sh = sheet(`${img ? `<img class="photo" src="${img}" alt="">` : ''}<div data-body></div>`);
   const body = $('[data-body]', sh.body);
-  if (!m.isNew) { sh.actions.innerHTML = `<button class="icon" data-del aria-label="Supprimer">${ICONS.trash}</button>`; sh.actions.onclick = () => { if (confirm('Supprimer ce repas ?')) { haptic.warning(); db.meals = db.meals.filter(x => x.ts !== m.ts); save('meals'); sh.close(); refresh(); } }; }
+  if (!m.isNew) { sh.actions.innerHTML = `<button class="icon" data-del aria-label="Supprimer">${ICONS.trash}</button>`; sh.actions.onclick = () => { if (confirm('Supprimer ce repas ?')) { haptic.warning(); db.meals = db.meals.filter(x => x.ts !== (m.oldTs ?? m.ts)); save('meals'); sh.close(); refresh(); } }; }
   const list = await ciqual();
   const byCode = c => list.find(x => x.code === c);
 
@@ -160,7 +162,8 @@ async function openMeal(meal, full) {
     const t = sum(m.items), sc = mealScore(t);
     body.innerHTML = `
     <input data-name value="${esc(m.name)}" placeholder="Nom du repas" style="font:600 26px var(--serif);background:none;border:0;padding:16px 2px 6px">
-    <div class="seg" style="margin:6px 0 16px">${Object.entries(MEAL_TYPES).map(([k, v]) => `<button data-type="${k}" class="${m.type === k ? 'on' : ''}">${v.replace('Petit déjeuner', 'Petit déj.')}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:6px"><input type="date" data-date value="${m.day}" max="${day()}" class="grow"><input type="time" data-time value="${new Date(m.ts).toTimeString().slice(0, 5)}" style="width:110px"></div>
+    <div class="seg" style="margin:10px 0 16px">${Object.entries(MEAL_TYPES).map(([k, v]) => `<button data-type="${k}" class="${m.type === k ? 'on' : ''}">${v.replace('Petit déjeuner', 'Petit déj.')}</button>`).join('')}</div>
     <div class="tot"><div><b>${r0(t.kcal)}</b><span>kcal</span></div><div><b style="color:var(--p)">${r0(t.p)}</b><span>protéines</span></div><div><b style="color:var(--c)">${r0(t.c)}</b><span>glucides</span></div><div><b style="color:var(--f)">${r0(t.f)}</b><span>lipides</span></div></div>
     ${sc ? `<div class="card row" style="margin-top:14px"><div class="score" style="background:var(--${sc.grade[1]})">${sc.score}</div><div class="grow"><b style="font:600 17px var(--serif)">${sc.grade[0]}</b><div class="small">${sc.tips.length ? sc.tips.join(' · ') : 'Bon équilibre protéines, fibres, sucres et graisses.'}</div>
       <details style="margin-top:6px"><summary>Comment la note est calculée</summary><p class="small">Protéines : ${r0(sc.pe * 100)} % de l'énergie (cible 25 %, 40 pts). Fibres : ${r0(sc.fib)} g pour 1000 kcal (cible 14 g, 25 pts). Sucres : ${r0(sc.se * 100)} % (OMS moins de 10 %, 20 pts). Lipides : ${r0(sc.fe * 100)} % (EFSA 20 à 35 %, 15 pts).</p></details></div></div>` : ''}
@@ -179,7 +182,13 @@ async function openMeal(meal, full) {
 
   body.oninput = e => { if (e.target.dataset.name !== undefined) m.name = e.target.value; };
   body.onchange = e => {
-    const { i, f } = e.target.dataset; if (i == null) return;
+    const t = e.target;
+    // Repas noté après coup : la date et l'heure changent l'horodatage, le type suit l'heure (modifiable ensuite).
+    if ((t.dataset.date !== undefined || t.dataset.time !== undefined) && $('[data-date]', body).value && $('[data-time]', body).value) {
+      const old = m.ts, ts = new Date(`${$('[data-date]', body).value}T${$('[data-time]', body).value}`).getTime();
+      m.ts = ts; m.day = day(new Date(ts)); m.type = mealType(ts); m.oldTs ??= old; haptic.tap(); draw(); return;
+    }
+    const { i, f } = t.dataset; if (i == null) return;
     m.items[i][f] = f === 'g' ? Math.max(0, +e.target.value || 0) : e.target.value;
     if (f === 'g') { m.items[i].min = m.items[i].max = 0; haptic.tap(); draw(); }
   };
@@ -194,7 +203,8 @@ async function openMeal(meal, full) {
     else if ('save' in d) {
       if (!m.items.length) { haptic.error(); toast('Ajoute au moins un aliment', 'bad'); return; }
       const isNew = m.isNew; delete m.isNew; m.name ||= 'Repas';
-      db.meals = db.meals.filter(x => x.ts !== m.ts).concat(m);
+      const old = m.oldTs ?? m.ts; delete m.oldTs;
+      db.meals = db.meals.filter(x => x.ts !== old && x.ts !== m.ts).concat(m);
       prunePhotos(); save('meals'); haptic.success(); sh.close(); toast(isNew ? 'Repas ajouté' : 'Repas enregistré'); refresh(); checkGoal();
     }
   };
@@ -319,10 +329,11 @@ function renderProfile(el) {
 
   <h2>Gemini</h2>
   <div class="card stack">
-    <div><label class="f">Clé API (aistudio.google.com/apikey)</label><input data-key type="password" autocomplete="off" placeholder="Colle ta clé ici" value="${esc(S.key)}"></div>
-    <p class="small" style="margin:0">La clé reste sur ce téléphone, tu ne la tapes qu'une fois.</p>
+    ${S.key ? `<div class="row"><div class="grow"><div style="font-weight:600;color:var(--good)">Clé enregistrée</div><div class="small">se termine par ${esc(S.key.slice(-4))}</div></div><button class="btn soft sm" data-keycheck>Tester</button><button class="btn ghost sm" data-keyedit>Changer</button></div>`
+    : `<div><label class="f">Clé API (aistudio.google.com/apikey)</label><input data-key type="password" autocomplete="off" placeholder="Colle ta clé ici"></div><button class="btn" data-keysave>Valider la clé</button>`}
+    <p class="small" style="margin:0" data-keymsg>La clé reste sur ce téléphone, tu ne la tapes qu'une fois.</p>
     <div class="divide">${q.rows.map(r => `<div class="row" style="padding:8px 0;font-size:14px"><span class="grow">${r.m}</span><span class="small">${r.out ? 'épuisé' : `${Math.max(0, r.lim - r.used)} / ${r.lim}`}</span></div>`).join('')}</div>
-    <p class="small" style="margin:0">Restant aujourd'hui, environ : ${q.left} requêtes. Le compteur repart à 9 h (minuit en Californie). Les analyses de photo utilisent d'abord les modèles Flash, plus précis ; le texte, le bilan et les idées utilisent d'abord Flash-Lite.</p>
+    <p class="small" style="margin:0">Restant aujourd'hui, environ : ${q.left} requêtes. Le compteur repart à 9 h (minuit en Californie). ProteEat utilise d'abord Flash-Lite (réponse en quelques secondes, gros quota), puis Flash si Flash-Lite est saturé.</p>
   </div>
 
   <h2>Mes données</h2>
@@ -340,9 +351,18 @@ function renderProfile(el) {
     const t = e.target;
     if (t.dataset.p) { const k = t.dataset.p; p[k] = ['sex', 'goal'].includes(k) ? t.value : +t.value; S.goals = computeGoals(p); saveSettings(); haptic.tap(); renderProfile(el); }
     else if (t.dataset.glass) { S.glasses[t.dataset.glass] = Math.max(5, +t.value || 25); saveSettings(); haptic.tap(); }
-    else if ('key' in t.dataset) { S.key = t.value.trim(); saveSettings(); haptic.success(); toast('Clé enregistrée'); }
   };
-  el.onclick = e => {
+  el.onclick = async e => {
+    const k = e.target.closest('[data-keysave],[data-keycheck],[data-keyedit]');
+    if (k) {
+      if ('keyedit' in k.dataset) { S.key = ''; saveSettings(); haptic.tap(); return renderProfile(el); }
+      const key = 'keysave' in k.dataset ? $('[data-key]', el).value.replace(/\s/g, '') : S.key, msg = $('[data-keymsg]', el);
+      if (!key) return;
+      k.disabled = true; msg.textContent = 'Vérification auprès de Google…'; haptic.light();
+      try { await checkKey(key); S.key = key; saveSettings(); haptic.success(); toast('Clé valide'); renderProfile(el); }
+      catch (err) { haptic.error(); msg.textContent = err.message; msg.style.color = 'var(--bad)'; k.disabled = false; }
+      return;
+    }
     const b = e.target.closest('[data-exp],[data-imp]'); if (!b) return;
     haptic.tap(); b.dataset.exp ? exportData(b.dataset.exp) : importData();
   };

@@ -1,5 +1,5 @@
 // Onglet Scanner : code-barres, fiche produit Open Food Facts, note ProteEat, additifs, allergènes, alternatives, historique.
-import { S, db, save, saveSettings, day, r0, r1, esc, mealType, haptic, sheet, toast, ICONS } from './core.js';
+import { S, db, save, saveSettings, day, r0, r1, esc, mealType, MEAL_TYPES, haptic, sheet, toast, ICONS } from './core.js';
 
 const OFF = 'https://world.openfoodfacts.org/api/v2/product/';
 const SEARCH = 'https://search.openfoodfacts.org/search';
@@ -286,19 +286,20 @@ function sheetHTML(P, note) {
   <h2>Meilleures alternatives</h2>
   <div data-alts><div class="spin" style="margin:18px auto"></div></div>
   <div class="stack" style="margin-top:22px">
-    <button class="btn" data-add>Ajouter au journal</button>
+    <button class="btn" data-add>Ajouter à mon repas</button>
     <div class="row" data-box hidden><input type="number" inputmode="decimal" min="1" step="1" value="${r0(P.serving || 100)}" data-g aria-label="Grammes"><span>g</span>
       <button class="btn sm" data-ok>Valider</button></div>
   </div>`;
 }
 
+// Ajoute le produit au repas en cours (même jour, même moment) : pasta box puis gâteau finissent dans le même déjeuner.
 function addToJournal(P, g) {
-  const n = P.n, now = Date.now();
-  db.meals.push({
-    ts: now, day: day(), type: mealType(now), name: P.name, thumb: P.thumb,
-    items: [{ name: P.name, g, per100: { kcal: n.kcal || 0, p: n.p || 0, c: n.c || 0, f: n.f || 0, fib: n.fib || 0, sug: n.sug || 0 }, src: 'Open Food Facts', code: P.code }],
-  });
-  save('meals'); haptic.success(); toast('Ajouté au journal'); window.app?.refresh?.();
+  const n = P.n, now = Date.now(), type = mealType(now);
+  const item = { name: P.name, g, per100: { kcal: n.kcal || 0, p: n.p || 0, c: n.c || 0, f: n.f || 0, fib: n.fib || 0, sug: n.sug || 0 }, src: 'Open Food Facts', code: P.code };
+  const meal = db.meals.filter(m => m.day === day() && m.type === type).sort((a, b) => b.ts - a.ts)[0];
+  if (meal) meal.items.push(item);
+  else db.meals.push({ ts: now, day: day(), type, name: P.name, thumb: P.thumb, items: [item] });
+  save('meals'); haptic.success(); toast(`Ajouté au ${MEAL_TYPES[type].toLowerCase()}`); window.app?.refresh?.();
 }
 
 async function loadAlts(P, note, box) {
