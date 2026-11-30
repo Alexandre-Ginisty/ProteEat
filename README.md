@@ -1,42 +1,59 @@
 # ProteEat
 
-Prends ton plat en photo. ProteEat liste les aliments, estime leur poids et calcule calories, protéines, glucides et lipides.
+Prends ton plat en photo. ProteEat trouve les aliments, mesure les portions et calcule protéines, calories, glucides, lipides et fibres. Les valeurs viennent de la table officielle Ciqual 2025 de l'ANSES.
 
-L'appli est une page web qu'on installe sur l'écran d'accueil de l'iPhone. Il n'y a pas d'App Store, pas de compte Apple Developer et pas d'abonnement.
+Appli gratuite, sans compte, sans serveur. Tes données restent sur ton téléphone.
 
-## Pourquoi
+## Télécharger
 
-Les applis de suivi nutritionnel avec reconnaissance photo sont presque toutes payantes. Pour 2 à 4 repas par jour, le quota gratuit de l'API Gemini de Google suffit. ProteEat appelle donc Gemini directement depuis le téléphone, avec ta propre clé.
+Dernière version : [page des releases](https://github.com/Alexandre-Ginisty/ProteEat/releases/latest).
 
-## Installer
+L'appli n'est pas sur les stores. Ton téléphone va prévenir qu'elle vient d'une source inconnue. C'est normal.
+
+### Android
+
+1. Sur le téléphone, ouvre la page des releases et télécharge `ProteEat-x.y.z.apk`.
+2. Ouvre le fichier. Android demande d'autoriser l'installation depuis le navigateur : accepte.
+3. Installe, puis ouvre ProteEat.
+
+Pour mettre à jour, installe le nouvel APK par-dessus. Tes données sont gardées.
+
+### iPhone
+
+Apple n'installe que des applis signées. Sans compte développeur payant, il faut signer l'appli avec ton identifiant Apple depuis un ordinateur :
+
+1. Télécharge `ProteEat-x.y.z-unsigned.ipa` sur ton ordinateur.
+2. Installe [Sideloadly](https://sideloadly.io) (Mac ou Windows) et branche ton iPhone.
+3. Glisse le fichier `.ipa` dans Sideloadly, entre ton identifiant Apple, clique sur Start.
+4. Sur l'iPhone : Réglages, Confidentialité et sécurité, Mode développeur, active-le et redémarre.
+5. Réglages, Général, VPN et gestion de l'appareil : fais confiance à ton identifiant Apple.
+
+Avec un identifiant Apple gratuit, la signature dure 7 jours. Refais l'étape 3 pour la prolonger. Tes données sont gardées.
+
+## Premier lancement
 
 1. Crée une clé gratuite sur [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. Sur l'iPhone, ouvre l'appli dans Safari : https://alexandre-ginisty.github.io/ProteEat/
-3. Appuie sur Partager, puis « Sur l'écran d'accueil ».
-4. Ouvre ProteEat, colle ta clé dans les réglages et règle ton objectif de protéines.
+2. Dans ProteEat, onglet Profil : colle la clé (une seule fois), puis remplis sexe, âge, taille, poids, activité et objectif.
 
-## Utiliser
+## Ce que fait l'appli
 
-- Appuie sur l'appareil photo et prends ton plat.
-- Gemini renvoie chaque aliment avec son poids en grammes et ses valeurs pour 100 g.
-- Corrige ce qui est faux. Quand tu changes les grammes, les totaux se recalculent. Tu peux retirer ou ajouter un aliment.
-- Si Gemini s'est trompé d'aliment, écris une précision (« c'est du tofu, pas du poulet ») et relance l'analyse.
-- Ajoute le repas au journal. L'accueil montre les totaux du jour et la progression vers ton objectif de protéines.
+- **Photo d'un plat.** Gemini repère l'assiette et les couverts pour l'échelle, puis estime chaque portion (surface, épaisseur, densité), avec une fourchette basse et haute. Il ajoute l'huile ou la sauce qu'on ne voit pas. Chaque aliment est ensuite relié à la table Ciqual.
+- **Correction.** Tu changes un nom ou des grammes, tu ajoutes une remarque (« c'est du tofu »), et l'IA refait le calcul à partir de tes corrections.
+- **Objectifs.** Calculés à partir de ton profil avec des sources scientifiques (Mifflin-St Jeor, ISSN, EFSA, OMS), listées dans l'appli.
+- **Journal.** Protéines, calories, macros, fibres, eau par verre (petit, moyen, grand), note de chaque repas.
+- **Stats.** Historique sur 7, 30 ou 90 jours, calendrier des jours réussis, courbe de poids lissée, protéines par repas.
+- **Scanner.** Code-barres d'un produit : note sur 100, additifs et leur niveau de risque (EFSA, ANSES, CIRC), allergènes, meilleures alternatives. Données Open Food Facts.
+- **IA.** Bilan de la journée, idées de repas selon ce qu'il te reste et ce que tu as chez toi, saisie d'un repas par texte.
 
-## Quota gratuit
+## Quota gratuit de Gemini
 
-L'appli essaie plusieurs modèles Gemini dans l'ordre. Si l'un est saturé ou a épuisé son quota du jour, elle passe au suivant. Chaque modèle Flash donne environ 20 analyses gratuites par jour, et les modèles Flash-Lite environ 500. La liste se modifie dans les réglages.
-
-## Vie privée
-
-Il n'y a pas de serveur. La clé API, les objectifs et les repas restent dans le stockage de Safari sur ton téléphone. Les photos ne partent que vers l'API Gemini, au moment de l'analyse.
-
-Si tu effaces les données du site dans Safari, tu perds ton historique. Le bouton « Exporter » des réglages enregistre un fichier JSON de sauvegarde.
+L'appli essaie plusieurs modèles dans l'ordre et passe au suivant quand l'un est saturé ou à court de quota. Environ 20 analyses par jour et par modèle Flash, et environ 500 en Flash-Lite. L'onglet Profil affiche ce qu'il reste.
 
 ## Code
 
-Le code tient dans `index.html` : HTML, CSS et JavaScript, sans dépendance ni étape de build. Pour le lancer en local :
+HTML, CSS et JavaScript sans framework dans `www/`, emballés en applis Android et iOS par [Capacitor](https://capacitorjs.com). GitHub Actions compile l'APK et l'IPA à chaque tag `v*`.
 
 ```sh
-python3 -m http.server 8765
+node tests/nutrition.test.mjs          # tests des calculs
+cd www && python3 -m http.server 8765  # version navigateur pour développer
 ```
