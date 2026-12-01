@@ -4,17 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#EFE9E1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171411" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B1026">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <title>ProteEat</title>
 </head>
 <body>
+<div id="splash"><img src="img/emblem.png" alt=""><div>Prote<em>Eat</em></div></div>
+<header class="topbar" id="topbar"></header>
 <main>
+  <section class="view" id="v-home"></section>
   <section class="view" id="v-journal"></section>
+  <section class="view" id="v-train"></section>
   <section class="view" id="v-stats"></section>
   <section class="view" id="v-scan"></section>
   <section class="view" id="v-profile"></section>

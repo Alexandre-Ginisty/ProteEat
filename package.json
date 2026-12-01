@@ -4,7 +4,7 @@
   "private": true,
   "description": "ProteEat, analyse nutritionnelle d'un plat par photo",
   "scripts": {
-    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor '#EFE9E1' --splashBackgroundColor '#EFE9E1'"
+    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor '#0B1026' --splashBackgroundColor '#0B1026' --splashBackgroundColorDark '#0B1026'"
   },
   "dependencies": {
     "@capacitor-mlkit/barcode-scanning": "^8.2.2",

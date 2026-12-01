@@ -33,7 +33,7 @@ Avec un identifiant Apple gratuit, la signature dure 7 jours. Refais l'étape 3 
 ## Premier lancement
 
 1. Crée une clé gratuite sur [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. Dans ProteEat, onglet Profil : colle la clé (une seule fois), puis remplis sexe, âge, taille, poids, activité et objectif.
+2. Dans ProteEat, Paramètres (roue en haut) : colle la clé (une seule fois). Puis Profil (rond en haut) : sexe, âge, taille, poids, activité et objectif.
 
 ## Ce que fait l'appli
 
@@ -44,10 +44,12 @@ Avec un identifiant Apple gratuit, la signature dure 7 jours. Refais l'étape 3 
 - **Stats.** Historique sur 7, 30 ou 90 jours, calendrier des jours réussis, courbe de poids lissée, protéines par repas.
 - **Scanner.** Code-barres d'un produit : note sur 100, additifs et leur niveau de risque (EFSA, ANSES, CIRC), allergènes, meilleures alternatives. Données Open Food Facts.
 - **IA.** Bilan de la journée, idées de repas selon ce qu'il te reste et ce que tu as chez toi, saisie d'un repas par texte.
+- **Entraînement.** Planning de la semaine (muscu, escalade et 20 autres sports), programmes maison (banc, barre de traction, barre de dips, haltères) et salle, plus de 30 exercices avec un mannequin 3D animé, les points à faire et à éviter, les séries, répétitions et repos selon ton objectif. Séance guidée (un exercice à la fois, repos minuté) ou libre (tu coches tes séries), chronomètre qui continue même si l'appli est fermée, historique, records et volume par muscle.
+- **Objectifs.** Sèche, maintien, prise de masse légère ou intensive : calories, protéines et rythme de poids visé changent avec le mode. Orientation esthétique ou force pour l'entraînement.
 
 ## Quota gratuit de Gemini
 
-L'appli essaie plusieurs modèles dans l'ordre et passe au suivant quand l'un est saturé ou à court de quota. Environ 20 analyses par jour et par modèle Flash, et environ 500 en Flash-Lite. L'onglet Profil affiche ce qu'il reste.
+L'appli essaie plusieurs modèles dans l'ordre et passe au suivant quand l'un est saturé ou à court de quota. Environ 20 analyses par jour et par modèle Flash, et environ 500 en Flash-Lite. Les Paramètres affichent ce qu'il reste.
 
 ## Code
 

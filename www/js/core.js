@@ -9,12 +9,17 @@ export const S = Object.assign({
   glasses: { s: 20, m: 25, l: 33 }, // cl
   allergens: [],          // pour le scanner
 }, load('settings', {}));
+// Réglages ajoutés après coup : complétés pour les anciens profils.
+S.profile = { name: '', level: 'mid', diet: '', ...S.profile };
+S.train = { focus: 'hyper', place: 'home', maxDb: 23, guided: true, week: [null, null, null, null, null, null, null], ...S.train };
+S.prefs = { haptics: true, motion: 'full', restAlert: true, ...S.prefs };
 
 export const db = {
   meals: load('meals', []),     // {ts, day, type, name, items:[{name,g,per100:{kcal,p,c,f,fib,sug},src,code,cands,conf,why}], thumb, model, note}
   water: load('water', {}),     // {jour: [cl, cl, ...]}
   weight: load('weight', []),   // [{day, kg}]
   scans: load('scans', []),     // produits scannés, géré par scan.js
+  sessions: load('sessions', []), // {id, day, start, end, min, sport, place, prog, title, items:[{id, sets:[{kg, r}]}], climb, note}
 };
 
 export const saveSettings = () => localStorage.settings = JSON.stringify(S);
@@ -51,27 +56,27 @@ export const MEAL_TYPES = { bf: 'Petit déjeuner', lu: 'Déjeuner', sn: 'Goûter
 export function mealType(ts) { const h = new Date(ts).getHours() + new Date(ts).getMinutes() / 60; return h < 10.5 ? 'bf' : h < 15 ? 'lu' : h < 18 ? 'sn' : 'di'; }
 
 // Retours haptiques natifs (Taptic Engine sur iPhone, vibreur sur Android) via Capacitor.
-const H = () => window.Capacitor?.Plugins?.Haptics;
+const H = () => S.prefs.haptics ? window.Capacitor?.Plugins?.Haptics : null;
 export const haptic = {
   tap() { H()?.selectionStart?.().then(() => H().selectionChanged()).then(() => H().selectionEnd()).catch(() => {}); },
-  light() { H() ? H().impact({ style: 'LIGHT' }) : navigator.vibrate?.(8); },
-  medium() { H() ? H().impact({ style: 'MEDIUM' }) : navigator.vibrate?.(15); },
-  heavy() { H() ? H().impact({ style: 'HEAVY' }) : navigator.vibrate?.(25); },
-  success() { H() ? H().notification({ type: 'SUCCESS' }) : navigator.vibrate?.([10, 60, 20]); },
-  warning() { H() ? H().notification({ type: 'WARNING' }) : navigator.vibrate?.([20, 80, 20]); },
-  error() { H() ? H().notification({ type: 'ERROR' }) : navigator.vibrate?.([30, 50, 30, 50, 30]); },
+  light() { H() ? H().impact({ style: 'LIGHT' }) : S.prefs.haptics && navigator.vibrate?.(8); },
+  medium() { H() ? H().impact({ style: 'MEDIUM' }) : S.prefs.haptics && navigator.vibrate?.(15); },
+  heavy() { H() ? H().impact({ style: 'HEAVY' }) : S.prefs.haptics && navigator.vibrate?.(25); },
+  success() { H() ? H().notification({ type: 'SUCCESS' }) : S.prefs.haptics && navigator.vibrate?.([10, 60, 20]); },
+  warning() { H() ? H().notification({ type: 'WARNING' }) : S.prefs.haptics && navigator.vibrate?.([20, 80, 20]); },
+  error() { H() ? H().notification({ type: 'ERROR' }) : S.prefs.haptics && navigator.vibrate?.([30, 50, 30, 50, 30]); },
   // Montée progressive, pour les objectifs atteints.
   async celebrate() { for (const s of ['LIGHT', 'MEDIUM', 'HEAVY']) { H()?.impact({ style: s }); await new Promise(r => setTimeout(r, 90)); } this.success(); },
 };
 
 // Feuilles plein écran (éditeur de repas, fiche produit, réglages).
-export function sheet(html, { onClose } = {}) {
+export function sheet(html, { onClose, cls = '' } = {}) {
   const el = document.createElement('div');
-  el.className = 'sheet';
+  el.className = 'sheet ' + cls;
   el.innerHTML = `<div class="sheet-bar"><button class="icon" data-close aria-label="Fermer">${ICONS.close}</button><div class="grow"></div><div class="sheet-actions"></div></div><div class="sheet-body">${html}</div>`;
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('on'));
-  const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 320); onClose?.(); };
+  const close = () => { el.classList.remove("on"); setTimeout(() => el.remove(), 480); onClose?.(); };
   el.querySelector('[data-close]').onclick = () => { haptic.light(); close(); };
   return { el, body: el.querySelector('.sheet-body'), actions: el.querySelector('.sheet-actions'), close };
 }
@@ -95,4 +100,18 @@ export const ICONS = {
   drop: '<svg viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
+  bowl: '<svg viewBox="0 0 24 24"><path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 7c0-1.5 1-2 1-3.5M13 7c0-1.5 1-2 1-3.5"/></svg>',
+  dumbbell: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  right: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24"><path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-4.3 4-6.3 4.5-10.8 3.4 2 7.5 5.7 7.5 10.8 0 3.6-2.5 6.2-5.5 6.2z"/><path d="M12 21c-1.6 0-2.7-1.2-2.7-2.8 0-2 1.6-3 2.7-4.7 1.1 1.7 2.7 2.7 2.7 4.7 0 1.6-1.1 2.8-2.7 2.8z"/></svg>',
+  mountain: '<svg viewBox="0 0 24 24"><path d="M2.5 20l7-12 4 6.5 2.5-3.5 5.5 9z"/><path d="M8 10.5l1.5 1.5 1.5-1.5"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
 };

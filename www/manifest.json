@@ -1,1 +1,1 @@
-{"name":"ProteEat","short_name":"ProteEat","start_url":"./","display":"standalone","background_color":"#0d0f0e","theme_color":"#0d0f0e","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"}]}
+{"name":"ProteEat","short_name":"ProteEat","start_url":"./","display":"standalone","background_color":"#0B1026","theme_color":"#0B1026","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"},{"src":"img/icon-192.png","sizes":"192x192","type":"image/png"}]}

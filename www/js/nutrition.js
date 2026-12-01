@@ -38,18 +38,27 @@ export const PAL = [
   [1.9, 'Très actif', 'Sport presque tous les jours ou travail physique'],
   [2.2, 'Athlète', 'Deux entraînements par jour'],
 ];
-export const GOALS = { cut: 'Sèche', keep: 'Maintien', muscle: 'Prise de muscle' };
+// Modes de l'objectif. kcal : facteur sur la dépense ; pkg : protéines en g/kg ; wk : variation de poids visée en % par semaine.
+// Sèche : -20 %, perte de 0,5 à 1 %/sem (Helms 2014, Garthe 2011). Masse légère : +10 %, +0,25 à 0,5 %/sem (Iraki 2019).
+// Masse intensive : +20 %, haut de la plage d'Iraki ; plus de gras pris pour peu de muscle en plus (Helms 2023).
+export const MODES = {
+  cut: { label: 'Sèche', kcal: 0.8, pkg: 2.2, wk: [-1, -0.5] },
+  keep: { label: 'Maintien', kcal: 1, pkg: 1.6, wk: [-0.25, 0.25] },
+  muscle: { label: 'Prise de masse légère', kcal: 1.1, pkg: 2.0, wk: [0.25, 0.5] },
+  bulk: { label: 'Prise de masse intensive', kcal: 1.2, pkg: 2.0, wk: [0.5, 0.75] },
+};
+export const GOALS = Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.label]));
+const mode = g => MODES[g] || MODES.keep;
 
 export function computeGoals(pr) {
   const { sex, age, height, weight, pal, goal, trainDays, trainMin, meals } = pr;
   // Mifflin-St Jeor (1990) : métabolisme de base.
   const bmr = 10 * weight + 6.25 * height - 5 * age + (sex === 'h' ? 5 : -161);
   const tdee = bmr * pal;
-  // Sèche : -20 % ; prise de muscle : +10 % (Iraki 2019, surplus de 10 à 20 %).
-  const kcal = tdee * (goal === 'cut' ? 0.8 : goal === 'muscle' ? 1.1 : 1);
-  // Protéines (g/kg) : 1,6 au maintien actif (Morton 2018), 2,0 en prise de muscle (ISSN 2017 : 1,4-2,0),
-  // 2,2 en sèche (Helms 2014 : 2,3-3,1 g/kg de masse maigre). Sédentaire : 1,0, au-dessus du minimum EFSA de 0,83.
-  const pkg = goal === 'cut' ? 2.2 : goal === 'muscle' ? 2.0 : pal <= 1.4 ? 1.0 : 1.6;
+  const kcal = tdee * mode(goal).kcal;
+  // Protéines (g/kg) : 1,6 au maintien actif (Morton 2018), 2,0 en prise de masse (ISSN 2017 : 1,4-2,0),
+  // 2,2 en sèche (Helms 2014 : 2,3-3,1 g/kg de masse maigre). Maintien sédentaire : 1,0, au-dessus du minimum EFSA de 0,83.
+  const pkg = goal === 'keep' && pal <= 1.4 ? 1.0 : mode(goal).pkg;
   const p = pkg * weight;
   const f = kcal * 0.27 / 9; // 27 % de l'énergie, dans la plage EFSA 20-35 %
   const c = Math.max(0, (kcal - p * 4 - f * 9) / 4);
@@ -61,8 +70,13 @@ export function computeGoals(pr) {
     bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: Math.round(kcal), p: Math.round(p), pkg,
     c: Math.round(c), ckg: c / weight, f: Math.round(f), fib: Math.round(fib), water: Math.round(water * 10) / 10,
     perMeal: Math.round(0.4 * weight), meals, // Schoenfeld & Aragon 2018 : 0,4 g/kg par repas
+    wk: mode(goal).wk, kgWeek: mode(goal).wk.map(x => Math.round(weight * x) / 100), // kg par semaine
   };
 }
+
+// Dépense d'une séance : MET × kg × heures (Compendium 2024). Les MET de chaque sport sont dans exercises.js.
+// Déjà comptée dans le niveau d'activité du profil : affichée pour information, pas ajoutée à l'objectif.
+export const sessionKcal = (met, min, kg) => Math.round(met * kg * min / 60);
 
 /* ---------- Note d'un repas (0-100) ---------- */
 // Part de l'énergie apportée par les protéines, fibres pour 1000 kcal, sucres et lipides dans les plages OMS / EFSA.
@@ -97,5 +111,21 @@ export const SOURCES = [
   ['EFSA (2010). Valeurs de référence pour l\'eau. EFSA Journal 8(3):1459.', 'https://doi.org/10.2903/j.efsa.2010.1459'],
   ['ACSM (2007). Exercise and fluid replacement. Med Sci Sports Exerc 39(2):377-390.', 'https://doi.org/10.1249/mss.0b013e31802ca597'],
   ['OMS (2015). Recommandation sur les apports en sucres.', 'https://www.who.int/publications/i/item/9789241549028'],
+  ['Helms ER et al. (2023). Petit ou grand surplus calorique chez des pratiquants entraînés. Sports Med Open 9:102.', 'https://doi.org/10.1186/s40798-023-00651-y'],
+  ['Slater GJ et al. (2019). Faut-il un surplus calorique pour maximiser l\'hypertrophie ? Front Nutr 6:131.', 'https://doi.org/10.3389/fnut.2019.00131'],
+  ['Garthe I et al. (2011). Deux vitesses de perte de poids chez des athlètes. IJSNEM 21(2):97-104.', 'https://doi.org/10.1123/ijsnem.21.2.97'],
+  ['Herrmann SD et al. (2024). Compendium 2024 des activités physiques. J Sport Health Sci 13(1):6-12.', 'https://doi.org/10.1016/j.jshs.2023.10.010'],
   ['ANSES. Table de composition nutritionnelle des aliments Ciqual 2025.', 'https://ciqual.anses.fr/'],
+];
+
+export const TRAIN_SOURCES = [
+  ['Schoenfeld BJ et al. (2017). Volume hebdomadaire et gain musculaire. J Sports Sci 35(11):1073-1082.', 'https://doi.org/10.1080/02640414.2016.1210197'],
+  ['Schoenfeld BJ et al. (2016). Fréquence d\'entraînement et hypertrophie. Sports Med 46(11):1689-1697.', 'https://doi.org/10.1007/s40279-016-0543-8'],
+  ['Schoenfeld BJ et al. (2021). Charges et répétitions : de 6 à 30 répétitions proches de l\'échec. Sports 9(2):32.', 'https://doi.org/10.3390/sports9020032'],
+  ['Schoenfeld BJ et al. (2016). Repos de 3 min contre 1 min entre les séries. J Strength Cond Res 30(7):1805-1812.', 'https://doi.org/10.1519/JSC.0000000000001272'],
+  ['Refalo MC et al. (2023). Proximité de l\'échec et hypertrophie. Sports Med 53(3):649-665.', 'https://doi.org/10.1007/s40279-022-01784-y'],
+  ['Maeo S et al. (2023). Triceps : extension au-dessus de la tête contre bras le long du corps. Eur J Sport Sci 23(7):1240-1250.', 'https://doi.org/10.1080/17461391.2022.2100279'],
+  ['Maeo S et al. (2021). Ischios entraînés en position étirée. Med Sci Sports Exerc 53(4):825-837.', 'https://doi.org/10.1249/MSS.0000000000002523'],
+  ['Simão R et al. (2012). Ordre des exercices. Sports Med 42(3):251-265.', 'https://doi.org/10.2165/11597240-000000000-00000'],
+  ['Herrmann SD et al. (2024). Compendium 2024 des activités physiques (MET). J Sport Health Sci 13(1):6-12.', 'https://doi.org/10.1016/j.jshs.2023.10.010'],
 ];

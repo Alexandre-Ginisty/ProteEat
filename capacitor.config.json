@@ -2,7 +2,7 @@
   "appId": "dev.gintek.proteeat",
   "appName": "ProteEat",
   "webDir": "www",
-  "backgroundColor": "#EFE9E1",
+  "backgroundColor": "#0B1026",
   "plugins": {
     "CapacitorHttp": { "enabled": true }
   }

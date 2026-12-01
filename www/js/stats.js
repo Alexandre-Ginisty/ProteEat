@@ -1,7 +1,8 @@
 // Onglet Stats : protéines, calories, calendrier, poids, repas. Graphiques en SVG écrits à la main.
 import { S, db, day, dayTot, waterOn, sum, itemTot, MEAL_TYPES, mealType, esc, haptic, save, toast, ICONS } from './core.js';
-import { mealScore, computeGoals } from './nutrition.js';
+import { mealScore, computeGoals, MODES } from './nutrition.js';
 import { saveSettings } from './core.js';
+import { trainStats } from './train.js';
 
 const NB = ' ';
 const nf = (n, d = 0) => (+n).toLocaleString('fr-FR', { maximumFractionDigits: d });
@@ -173,8 +174,9 @@ function weightSection(days, goal, draft) {
     const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0) * 7;
     const pct = slope / ys.at(-1) * 100;
     let pill = '', note = '';
-    if (goal === 'muscle') { pill = pct < .25 ? ['warn', 'Prise trop lente'] : pct > .5 ? ['warn', 'Prise trop rapide'] : ['good', 'Dans la cible']; note = 'Cible : +0,25 à +0,5 % du poids par semaine (Iraki 2019).'; }
-    else if (goal === 'cut') { pill = pct > -.5 ? ['warn', 'Perte trop lente'] : pct < -1 ? ['warn', 'Perte trop rapide'] : ['good', 'Dans la cible']; note = 'Cible : -0,5 à -1 % du poids par semaine (Helms 2014).'; }
+    const [lo, hi] = (MODES[goal] || MODES.keep).wk, gain = lo > 0;
+    pill = pct < lo ? ['warn', goal === 'keep' ? 'Poids en baisse' : gain ? 'Prise trop lente' : 'Perte trop rapide'] : pct > hi ? ['warn', goal === 'keep' ? 'Poids en hausse' : gain ? 'Prise trop rapide' : 'Perte trop lente'] : ['good', 'Dans la cible'];
+    note = `${MODES[goal]?.label || 'Maintien'} : cible de ${sg(lo, 2)} à ${sg(hi, 2)}${NB}% du poids par semaine (${goal === 'cut' ? 'Helms 2014, Garthe 2011' : goal === 'keep' ? 'variation normale' : goal === 'bulk' ? 'Iraki 2019, Helms 2023' : 'Iraki 2019'}).`;
     h += `<div style="margin-top:14px"><b class="num" style="font-size:18px">Tendance : ${sg(slope)}${NB}kg / semaine</b><div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px 10px">${pill ? `<span class="pill ${pill[0]}">${pill[1]}</span>` : ''}<span class="small">Poids lissé ${nw(ys.at(-1))}${NB}kg, ${sg(pct, 2)}${NB}% par semaine</span></div>${note ? `<div class="small" style="margin-top:4px">${note}</div>` : ''}</div>`;
   } else h += `<p class="small" style="margin:14px 2px 0">Tendance : il faut au moins deux pesées sur les 14 derniers jours.</p>`;
 
@@ -184,7 +186,7 @@ function weightSection(days, goal, draft) {
 
 function draw(el) {
   const y0 = scrollY, g = S.goals, draft = el.querySelector('[data-w]')?.value;
-  const head = `<style>${CSS}</style><h1>Statistiques</h1>`;
+  const head = `<style>${CSS}</style><h1>Analyse</h1><p class="sub">Ton évolution : poids, alimentation et entraînement.</p>`;
   if (!g) {
     el.innerHTML = `${head}<div class="card center" style="margin-top:18px"><h3>Renseigne ton profil</h3><p class="sub" style="margin-bottom:14px">Les statistiques se comparent à tes objectifs. Ils se calculent à partir de ton profil.</p><button class="btn sm" data-go>Ouvrir le profil</button></div>`;
     return;
@@ -231,6 +233,8 @@ ${st(wavg ? `${nf(wavg)}${NB}cl` : '–', wavg ? `Eau par jour, objectif ${nf(g.
   h += `<h2>Calendrier</h2>` + calendar(logged, T, gp, today);
 
   h += `<h2>Poids</h2>` + weightSection(days, S.profile?.goal, draft);
+
+  h += `<h2>Entraînement</h2>` + trainStats(period);
 
   // Repas de la période.
   const meals = db.meals.filter(m => m.day >= days[0] && m.day <= today);

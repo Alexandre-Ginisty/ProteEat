@@ -355,7 +355,7 @@ export function renderScan(el) {
   const good = noted.length ? r0(noted.filter(s => s.note >= 50).length / noted.length * 100) : null;
   const keep = el.querySelector('#ean')?.value || '';
   el.innerHTML = `
-  <h1>Scanner</h1><p class="sub">Notez un produit en quelques secondes.</p>
+  <button class="link back" data-back>${ICONS.right}Nutrition</button><h1>Scanner</h1><p class="sub">Note un produit en quelques secondes.</p>
   <button class="btn" id="scan"><span class="row" style="justify-content:center;gap:8px">${ICONS.scan}Scanner un code-barres</span></button>
   <form class="row" id="manual" style="margin-top:12px"><input id="ean" inputmode="numeric" placeholder="Ou saisissez le code (EAN)" value="${esc(keep)}"><button class="btn soft sm" style="white-space:nowrap">Chercher</button></form>
   <h2>Historique</h2>
@@ -385,4 +385,5 @@ export function renderScan(el) {
     saveSettings(); haptic.tap(); b.classList.toggle('bad');
   });
   el.querySelector('#clear')?.addEventListener('click', () => { db.scans = []; save('scans'); renderScan(el); });
+  el.querySelector('[data-back]').onclick = () => { haptic.tap(); window.app.go('journal'); };
 }

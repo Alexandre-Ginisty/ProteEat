@@ -1,6 +1,6 @@
 // Appels à Gemini : analyse de photo en plusieurs étapes, correction, bilan, idées. Compte le quota gratuit.
-import { S, r0 } from './core.js';
-import { ciqual, search, merge } from './nutrition.js';
+import { S, db, r0, day } from './core.js';
+import { ciqual, search, merge, MODES } from './nutrition.js';
 
 // Quota gratuit relevé dans AI Studio (Google ne le publie pas) : ~500/jour en Flash-Lite, ~20 en Flash.
 // Flash-Lite d'abord : testé sur une assiette réelle en 3 s contre 12 s pour Flash, précision proche (bioRxiv 2026, Nutrition5k).
@@ -124,12 +124,18 @@ export async function analyzeText(text, onStep) {
 }
 
 /* ---------- Bilan du soir et idées de repas ---------- */
+// Contexte commun : objectif, préférences, sport du jour.
+const context = () => {
+  const p = S.profile, t = db.sessions.filter(s => s.day === day());
+  return `Objectif de l'utilisateur : ${(MODES[p.goal] || MODES.keep).label.toLowerCase()}.${p.diet ? ` Préférences alimentaires : ${p.diet}.` : ''} Sport aujourd'hui : ${t.length ? t.map(s => `${s.title} ${Math.round(s.min)} min`).join(', ') : 'aucun'}.`;
+};
 const fmt = t => `${r0(t.kcal)} kcal, ${r0(t.p)} g protéines, ${r0(t.c)} g glucides, ${r0(t.f)} g lipides, ${r0(t.fib)} g fibres`;
 
 export async function eveningReview({ tot, goals, meals, water, waterGoal }) {
   const list = meals.map(m => `- ${m.name} : ${m.items.map(i => `${i.name} ${i.g} g`).join(', ')}`).join('\n');
   const res = await call([{ text: `Tu es diététicien du sport. Fais le bilan de la journée de l'utilisateur, en français, en 4 à 6 phrases courtes, tutoiement, ton direct et bienveillant, sans titre ni liste ni emoji.
 Dis ce qui va, ce qui manque (chiffres à l'appui), et donne une action concrète pour demain (un aliment, une quantité, un moment).
+${context()}
 Objectifs : ${fmt(goals)}, eau ${waterGoal} L.
 Réalisé : ${fmt(tot)}, eau ${water} L.
 Repas :\n${list || '(aucun repas noté)'}` }], { temp: 0.6 });
@@ -142,7 +148,7 @@ const IDEAS = { type: 'ARRAY', items: { type: 'OBJECT', properties: {
   required: ['title', 'how', 'items'] } };
 
 export async function mealIdeas({ left, pantry, moment }) {
-  const res = await call([{ text: `Propose 3 idées de ${moment} simples et bonnes pour atteindre ces apports restants : ${fmt(left)}. Priorité aux protéines.
+  const res = await call([{ text: `Propose 3 idées de ${moment} simples et bonnes pour atteindre ces apports restants : ${fmt(left)}. Priorité aux protéines. ${context()}
 ${pantry ? `Utilise surtout ce que l'utilisateur a chez lui : ${pantry}.` : 'Ingrédients courants en France.'}
 Pour chaque idée : un titre court, la préparation en 1 ou 2 phrases, le temps en minutes, et les ingrédients en grammes (partie mangée, cuite si cuite) avec une requête Ciqual (nom générique + état).` }], { schema: IDEAS, temp: 0.7 });
   const list = await ciqual();
